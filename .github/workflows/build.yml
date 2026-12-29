@@ -15,6 +15,23 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Find project
+        id: project
+        run: |
+          find_src() { find . -type d -path '*/src/main/java/miranware' | head -n 1; }
+          SRC=$(find_src)
+          if [ -z "$SRC" ]; then
+            find . -name '*.zip' -not -path './.git/*' -exec unzip -q -o {} -d _unzipped \;
+            SRC=$(find_src)
+          fi
+          DIR="${SRC%/src/main/java/miranware}"
+          if [ -z "$SRC" ] || [ ! -f "$DIR/build.gradle" ]; then
+            echo "::error::Project files are missing (src or build.gradle)"
+            find . -maxdepth 3 -not -path './.git*'
+            exit 1
+          fi
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -27,11 +44,12 @@ jobs:
           gradle-version: "8.12.1"
 
       - name: Build
+        working-directory: ${{ steps.project.outputs.dir }}
         run: gradle build --no-daemon --stacktrace --console=plain
 
       - name: Upload jar
         uses: actions/upload-artifact@v4
         with:
           name: miranware
-          path: build/libs/miranware-0_0_9.jar
+          path: ${{ steps.project.outputs.dir }}/build/libs/miranware-0_0_9.jar
           if-no-files-found: error
